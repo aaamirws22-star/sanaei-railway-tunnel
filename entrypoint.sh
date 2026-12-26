@@ -1,0 +1,66 @@
+#!/bin/sh
+# Renders nginx config, starts x-ui + nginx, then cloudflared in foreground.
+set -e
+
+PORT="${PORT:-3000}"
+PANEL_PORT="${PANEL_PORT:-2053}"
+XRAY_PORT="${XRAY_PORT:-10086}"
+
+: "${SHOP_HOST:?SHOP_HOST is required, e.g. shop.example.com}"
+: "${PANEL_HOST:?PANEL_HOST is required, e.g. panel-x7k2.example.com}"
+: "${TUNNEL_TOKEN:?TUNNEL_TOKEN is required (Cloudflare Zero Trust tunnel token)}"
+
+META_DIR="/etc/x-ui/meta"
+mkdir -p "$META_DIR"
+
+if [ -n "${WS_PATH:-}" ]; then
+  echo "$WS_PATH" > "$META_DIR/ws_path"
+elif [ -f "$META_DIR/ws_path" ]; then
+  WS_PATH="$(cat "$META_DIR/ws_path")"
+else
+  WS_PATH="/ws-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  echo "$WS_PATH" > "$META_DIR/ws_path"
+fi
+
+PANEL_USER="${PANEL_USER:-admin}"
+if [ -n "${PANEL_PASS:-}" ]; then
+  echo "$PANEL_PASS" > "$META_DIR/panel_pass"
+elif [ -f "$META_DIR/panel_pass" ]; then
+  PANEL_PASS="$(cat "$META_DIR/panel_pass")"
+else
+  PANEL_PASS="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 16)"
+  echo "$PANEL_PASS" > "$META_DIR/panel_pass"
+  echo "[entrypoint] PANEL_PASS generated (save it now): $PANEL_PASS"
+fi
+printf '%s\n' "$PANEL_PASS" | htpasswd -ci /etc/nginx/.htpasswd "$PANEL_USER"
+
+export PORT PANEL_PORT XRAY_PORT WS_PATH SHOP_HOST PANEL_HOST
+envsubst '$PORT $PANEL_PORT $XRAY_PORT $WS_PATH $SHOP_HOST $PANEL_HOST' \
+  < /etc/nginx/nginx.conf.template > /etc/nginx/http.d/tunnel.conf
+nginx -t
+
+cd /app
+./x-ui > /var/log/x-ui.log 2>&1 &
+echo "[entrypoint] x-ui started, panel on 127.0.0.1:$PANEL_PORT"
+
+nginx -g 'daemon off;' > /var/log/nginx.log 2>&1 &
+echo "[entrypoint] nginx started on :$PORT"
+
+(
+  while true; do
+    sleep 30
+    pgrep -x x-ui >/dev/null 2>&1 || (cd /app && ./x-ui >> /var/log/x-ui.log 2>&1 &)
+    pgrep -x nginx >/dev/null 2>&1 || (nginx -g 'daemon off;' >> /var/log/nginx.log 2>&1 &)
+  done
+) &
+
+for i in $(seq 1 30); do
+  curl -fsS -o /dev/null "http://127.0.0.1:${PANEL_PORT}/" 2>/dev/null && break
+  sleep 1
+done
+
+echo "[entrypoint] READY"
+echo "[entrypoint] shop : https://$SHOP_HOST (WS path: $WS_PATH, subs at /sub/)"
+echo "[entrypoint] panel: https://$PANEL_HOST (basic auth user: $PANEL_USER)"
+echo "[entrypoint] change the panel default login inside the panel immediately!"
+exec cloudflared tunnel --no-autoupdate run --token "$TUNNEL_TOKEN"
