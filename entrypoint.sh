@@ -30,16 +30,19 @@ else
 fi
 
 PANEL_USER="${PANEL_USER:-admin}"
+# Basic Auth is optional: only enabled when PANEL_PASS is set and non-empty.
+# Unset/empty PANEL_PASS = panel host open (panel login still required),
+# e.g. so a mother panel can add this panel as a node without a 401.
 if [ -n "${PANEL_PASS:-}" ]; then
-  echo "$PANEL_PASS" > "$META_DIR/panel_pass"
-elif [ -f "$META_DIR/panel_pass" ]; then
-  PANEL_PASS="$(cat "$META_DIR/panel_pass")"
+  printf '%s\n' "$PANEL_PASS" | htpasswd -ci /etc/nginx/.htpasswd "$PANEL_USER"
+  printf 'auth_basic "Restricted";\nauth_basic_user_file /etc/nginx/.htpasswd;\n' \
+    > /etc/nginx/panel-auth.conf
+  PANEL_AUTH_STATE="basic auth user: $PANEL_USER"
 else
-  PANEL_PASS="$(head -c 18 /dev/urandom | base64 | tr -d '/+=' | head -c 16)"
-  echo "$PANEL_PASS" > "$META_DIR/panel_pass"
-  echo "[entrypoint] PANEL_PASS generated (save it now): $PANEL_PASS"
+  : > /etc/nginx/panel-auth.conf
+  rm -f "$META_DIR/panel_pass" /etc/nginx/.htpasswd
+  PANEL_AUTH_STATE="no basic auth (panel login only)"
 fi
-printf '%s\n' "$PANEL_PASS" | htpasswd -ci /etc/nginx/.htpasswd "$PANEL_USER"
 
 export PORT PANEL_PORT XRAY_PORT WS_PATH SHOP_HOST PANEL_HOST
 envsubst '$PORT $PANEL_PORT $XRAY_PORT $WS_PATH $SHOP_HOST $PANEL_HOST' \
@@ -70,6 +73,6 @@ done
 tail -F /var/log/x-ui.log &
 echo "[entrypoint] READY"
 echo "[entrypoint] shop : https://$SHOP_HOST (WS path: $WS_PATH, subs at /sub/)"
-echo "[entrypoint] panel: https://$PANEL_HOST (basic auth user: $PANEL_USER)"
+echo "[entrypoint] panel: https://$PANEL_HOST ($PANEL_AUTH_STATE)"
 echo "[entrypoint] change the panel default login inside the panel immediately!"
 exec cloudflared tunnel --no-autoupdate run --token "$TUNNEL_TOKEN"
