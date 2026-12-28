@@ -12,6 +12,10 @@ XRAY_PORT="${XRAY_PORT:-10086}"
 
 META_DIR="/etc/x-ui/meta"
 mkdir -p "$META_DIR"
+if [ -n "${DB_SEED_B64:-}" ] && [ ! -f /etc/x-ui/x-ui.db ]; then
+  echo "$DB_SEED_B64" | base64 -d > /etc/x-ui/x-ui.db
+  echo "[entrypoint] panel DB restored from DB_SEED_B64"
+fi
 
 if [ -n "${WS_PATH:-}" ]; then
   echo "$WS_PATH" > "$META_DIR/ws_path"
