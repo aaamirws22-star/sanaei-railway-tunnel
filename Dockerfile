@@ -15,7 +15,7 @@
 # Required Railway variables: TUNNEL_TOKEN, SHOP_HOST, PANEL_HOST
 # Optional: PANEL_USER, PANEL_PASS, WS_PATH, XRAY_PORT, PANEL_PORT
 # Attach a Railway Volume at /etc/x-ui so data survives redeploys.
-FROM ghcr.io/mhsanaei/3x-ui:latest
+FROM ghcr.io/mhsanaei/3x-ui:v3.13.0
 
 RUN apk add --no-cache nginx apache2-utils gettext curl \
     && curl -fsSL -o /usr/local/bin/cloudflared \
