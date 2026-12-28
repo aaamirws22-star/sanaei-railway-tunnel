@@ -64,6 +64,7 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
+(sleep 5; echo "[debug ports]"; ss -tlnp 2>/dev/null || netstat -tlnp 2>/dev/null; curl -s -o /dev/null -w "[debug xray %{http_code}]\n" http://127.0.0.1:$XRAY_PORT$WS_PATH; curl -s -o /dev/null -w "[debug panel %{http_code}]\n" http://127.0.0.1:$PANEL_PORT/) &
 tail -F /var/log/x-ui.log &
 echo "[entrypoint] READY"
 echo "[entrypoint] shop : https://$SHOP_HOST (WS path: $WS_PATH, subs at /sub/)"
