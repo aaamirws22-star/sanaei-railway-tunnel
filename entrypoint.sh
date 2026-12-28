@@ -12,9 +12,11 @@ XRAY_PORT="${XRAY_PORT:-10086}"
 
 META_DIR="/etc/x-ui/meta"
 mkdir -p "$META_DIR"
-if [ -n "${DB_SEED_B64:-}" ] && [ ! -f "$META_DIR/db_seeded7" ]; then
+if [ -n "${DB_SEED_B64:-}" ] && [ ! -f "$META_DIR/db_seeded8" ]; then
+  rm -f /etc/x-ui/x-ui.db-wal /etc/x-ui/x-ui.db-shm
   echo "$DB_SEED_B64" | base64 -d | gzip -d > /etc/x-ui/x-ui.db
-  touch "$META_DIR/db_seeded7"
+  rm -f /etc/x-ui/x-ui.db-wal /etc/x-ui/x-ui.db-shm
+  touch "$META_DIR/db_seeded8"
   echo "[entrypoint] panel DB restored from DB_SEED_B64"
 fi
 
