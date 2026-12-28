@@ -64,6 +64,7 @@ for i in $(seq 1 30); do
   sleep 1
 done
 
+tail -F /var/log/x-ui.log &
 echo "[entrypoint] READY"
 echo "[entrypoint] shop : https://$SHOP_HOST (WS path: $WS_PATH, subs at /sub/)"
 echo "[entrypoint] panel: https://$PANEL_HOST (basic auth user: $PANEL_USER)"
